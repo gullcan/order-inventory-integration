@@ -9,7 +9,7 @@ from app.services.order_service import process_order
 app = FastAPI(
     title="Order Inventory Integration API",
     description="Order and inventory management service",
-    version="0.2.0"
+    version="0.3.0"
 )
 
 
@@ -17,7 +17,7 @@ app = FastAPI(
 def root():
     return {
         "service": "Order Inventory Integration",
-        "version": "0.2.0"
+        "version": "0.3.0"
     }
 
 

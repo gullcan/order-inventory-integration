@@ -3,22 +3,26 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Product, Order
+from app.models import Product, Order, OrderItem
 from app.schemas import OrderCreate
+
 
 def process_order(db: Session, data: OrderCreate):
 
     try:
         with db.begin():
 
-            existing_order = db.get(
-                Order, data.order_id
+            existing_order = db.scalar(
+                select(Order).where(
+                    Order.source == "local",
+                    Order.external_order_id == data.order_id
+                )
             )
 
             if existing_order:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Order already exists."
+                    detail="Order already exists"
                 )
 
             product = db.scalar(
@@ -30,39 +34,62 @@ def process_order(db: Session, data: OrderCreate):
             if product is None:
                 raise HTTPException(
                     status_code=404,
-                    detail=f"Product not found."
+                    detail="Product not found"
+                )
+
+            if product.source != "local":
+                raise HTTPException(
+                    status_code=409,
+                    detail="External inventory is read-only"
                 )
 
             if product.stock_quantity < data.quantity:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Insufficient stock"
+                    detail="Insufficient stock"
                 )
 
             product.stock_quantity -= data.quantity
 
             order = Order(
-                order_id=data.order_id,
-                product_id=data.product_id,
-                quantity=data.quantity
+                source="local",
+                external_order_id=data.order_id,
+                status="processed"
             )
 
             db.add(order)
+            db.flush()
+
+            order_item = OrderItem(
+                order_id=order.order_id,
+                product_id=product.id,
+                line_number=1,
+                quantity=data.quantity
+            )
+
+            db.add(order_item)
 
             result = {
                 "message": "Order processed",
                 "order_id": data.order_id,
+                "internal_order_id": order.order_id,
                 "remaining_stock": product.stock_quantity
             }
 
-            return result
+        return result
 
     except IntegrityError as exc:
-        if getattr(exc.orig, 'pgcode', None) == '23505':
+
+        constraint = getattr(
+            getattr(exc.orig, "diag", None),
+            "constraint_name",
+            None
+        )
+
+        if constraint == "uq_orders_source_external":
             raise HTTPException(
                 status_code=409,
-                detail=f"Order already exists."
+                detail="Order already exists"
             ) from exc
 
         raise
-    
