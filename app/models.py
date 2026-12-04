@@ -147,3 +147,56 @@ class OrderItem(Base):
             name="uq_order_item_line"
         ),
     )
+
+class WebhookEvent(Base):
+
+    __tablename__ = "webhook_events"
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        Identity(),
+        primary_key=True
+    )
+
+    webhook_id: Mapped[str] = mapped_column(
+        String(100)
+    )
+
+    delivery_id: Mapped[str] = mapped_column(
+        String(100)
+    )
+
+    topic: Mapped[str] = mapped_column(
+        String(50)
+    )
+
+    resource_id: Mapped[int] = mapped_column(
+        BigInteger
+    )
+
+    payload_sha256: Mapped[str] = mapped_column(
+        String(64)
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(20),
+        server_default="pending"
+    )
+
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now()
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "webhook_id",
+            "delivery_id",
+            "payload_sha256",
+            name="uq_webhook_delivery"
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'processed', 'failed')",
+            name="check_webhook_status"
+        ),
+    )

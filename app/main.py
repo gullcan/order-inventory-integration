@@ -5,12 +5,15 @@ from app.schemas import OrderCreate
 from app.database import get_db
 from app.services.order_service import process_order
 
+from app.api.webhooks import router as webhook_router
+
 
 app = FastAPI(
     title="Order Inventory Integration API",
     description="Order and inventory management service",
     version="0.3.0"
 )
+app.include_router(webhook_router)
 
 
 @app.get("/")
