@@ -15,6 +15,7 @@ services:
 
     volumes:
       - wordpress_data:/var/www/html
+      - ./sandbox/wordpress/novacommerce-local-webhook.php:/var/www/html/wp-content/mu-plugins/novacommerce-local-webhook.php:ro
 
     depends_on:
       mariadb:

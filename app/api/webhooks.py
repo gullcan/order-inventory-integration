@@ -14,6 +14,9 @@ from app.services.webhook_service import (
     store_webhook_event
 )
 
+import re
+
+from fastapi.responses import JSONResponse
 
 router = APIRouter(
     prefix="/webhooks",
@@ -60,6 +63,27 @@ async def receive_woocommerce_webhook(
     signature = request.headers.get(
         "X-WC-Webhook-Signature", ""
     )
+
+    allow_ping = (
+    os.getenv("WC_ALLOW_UNSIGNED_PING", "false")
+    .lower() == "true"
+    )
+
+    if (
+        allow_ping
+        and not signature
+        and not request.headers.get("X-WC-Webhook-Topic")
+        and not request.headers.get("X-WC-Webhook-Delivery-ID")
+        and re.fullmatch(
+            rb"webhook_id=[1-9][0-9]{0,19}",
+            payload
+        )
+    ):
+
+        return JSONResponse(
+            status_code=200,
+            content={"status": "ping_received"}
+        )
 
     if not verify_webhook_signature(
         payload,
