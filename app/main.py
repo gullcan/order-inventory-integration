@@ -7,6 +7,8 @@ from app.services.order_service import process_order
 
 from app.api.webhooks import router as webhook_router
 
+from app.api.dashboard import router as dashboard_router
+
 
 app = FastAPI(
     title="Order Inventory Integration API",
@@ -14,6 +16,7 @@ app = FastAPI(
     version="0.3.0"
 )
 app.include_router(webhook_router)
+app.include_router(dashboard_router)
 
 
 @app.get("/")
