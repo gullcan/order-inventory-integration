@@ -4,10 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const navigation = [
-    {
-        label: "Overview",
-        href: "/",
-    },
+    { label: "Overview", href: "/" },
+    { label: "Inventory", href: "/inventory" },
 ];
 
 export default function Sidebar() {

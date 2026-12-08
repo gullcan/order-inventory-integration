@@ -1,8 +1,8 @@
-from sqlalchemy import select, func
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Product, Order, WebhookEvent
-from app.schemas import DashboardSummary
+from app.models import Order, Product, WebhookEvent
+from app.schemas import DashboardSummary, InventoryPage, InventoryProduct
 
 
 def get_dashboard_summary(
@@ -49,4 +49,44 @@ def get_dashboard_summary(
 
     return DashboardSummary.model_validate(
         dict(result)
+    )
+
+
+def get_inventory_page(
+    db: Session,
+    *,
+    q: str,
+    source: str | None,
+    page: int,
+    page_size: int,
+) -> InventoryPage:
+    statement = select(Product)
+    search = q.strip()
+
+    if search:
+        statement = statement.where(
+            or_(
+                Product.name.icontains(search, autoescape=True),
+                Product.sku.icontains(search, autoescape=True),
+            )
+        )
+
+    if source is not None:
+        statement = statement.where(Product.source == source)
+
+    statement = (
+        statement
+        .order_by(Product.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size + 1)
+    )
+
+    products = db.scalars(statement).all()
+
+    return InventoryPage(
+        items=[
+            InventoryProduct.model_validate(product)
+            for product in products[:page_size]
+        ],
+        has_next=len(products) > page_size,
     )

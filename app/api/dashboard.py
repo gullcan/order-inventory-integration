@@ -1,25 +1,35 @@
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas import DashboardSummary
-
+from app.schemas import DashboardSummary, InventoryPage
 from app.services.dashboard_service import (
-    get_dashboard_summary
+    get_dashboard_summary,
+    get_inventory_page,
 )
 
-router = APIRouter(
-    prefix="/dashboard",
-    tags=["Dashboard"]
-)
+router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
-@router.get(
-    "/summary",
-    response_model=DashboardSummary
-)
 
-def dashboard_summary(
-    db: Session = Depends(get_db)
-):
-
+@router.get("/summary", response_model=DashboardSummary)
+def dashboard_summary(db: Session = Depends(get_db)):
     return get_dashboard_summary(db)
+
+
+@router.get("/products", response_model=InventoryPage)
+def dashboard_products(
+    q: str = Query(default="", max_length=100),
+    source: Literal["local", "woocommerce"] | None = None,
+    page: int = Query(default=1, ge=1, le=1_000_000),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+):
+    return get_inventory_page(
+        db,
+        q=q,
+        source=source,
+        page=page,
+        page_size=page_size,
+    )
