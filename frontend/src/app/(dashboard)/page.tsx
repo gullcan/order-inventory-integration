@@ -5,34 +5,40 @@ export default async function Home() {
 
     const summary = await getDashboardSummary();
 
-    const stats = [
-        {
-            title: "Products",
-            value: summary.total_products,
-            description: "Local and external products",
-        },
-        {
-            title: "Webhook Events",
-            value: summary.processed_events,
-            description: "Received integration events",
-        },
-        {
-            title: "Processed Events",
-            value: summary.processed_events,
-            description: "Successfully processed",
-            variant: "success" as const,
-        },
-        {
-            title: "Pending Events",
-            value: summary.pending_events,
-            description: "Waiting for processing",
-        },
-        {
-            title: "Failed Events",
-            value: summary.failed_events,
-            description: "danger" as const,
-        },
-    ];
+const stats = [
+    {
+        title: "Products",
+        value: summary.total_products,
+        description: "Local and external products",
+    },
+    {
+        title: "Orders",
+        value: summary.total_orders,
+        description: "Local and external orders",
+    },
+    {
+        title: "Webhook Events",
+        value: summary.total_events,
+        description: "Received integration events",
+    },
+    {
+        title: "Processed Events",
+        value: summary.processed_events,
+        description: "Successfully processed",
+        variant: "success" as const,
+    },
+    {
+        title: "Pending Events",
+        value: summary.pending_events,
+        description: "Waiting for processing",
+    },
+    {
+        title: "Failed Events",
+        value: summary.failed_events,
+        description: "Events that exhausted all retry attempts",
+        variant: "danger" as const,
+    },
+];
     return (
         <main className="min-h-screen bg-slate-100 p-6 text-slate-900 md:pp-10">
             <header className="mb-10">
