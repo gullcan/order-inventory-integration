@@ -6,6 +6,14 @@ from sqlalchemy.orm import Session
 from app.models import Product
 from app.services.operations_tools import LowStockArgs, get_low_stock_products
 
+from unittest.mock import patch
+
+from app.services.operations_dispatcher import (
+    ToolCallError,
+    execute_tool_call,
+    get_low_stock_tool_definition,
+)
+
 
 @pytest.fixture
 def db():
@@ -62,3 +70,53 @@ def test_empty_result_when_no_product_matches(db):
 def test_rejects_invalid_arguments(arguments):
     with pytest.raises(ValidationError):
         LowStockArgs.model_validate(arguments)
+
+def test_tool_definition_exposes_argument_contract():
+    definition = get_low_stock_tool_definition()
+    schema = definition["parameters"]
+
+    assert definition["name"] == "get_low_stock_products"
+    assert schema["required"] == ["threshold"]
+    assert schema["additionalProperties"] is False
+    assert schema["properties"]["threshold"]["minimum"] == 0
+    assert schema["properties"]["limit"]["maximum"] == 50
+
+
+def test_dispatcher_runs_the_tool_and_reports_applied_arguments(db):
+    result = execute_tool_call(
+        db,
+        name="get_low_stock_products",
+        arguments_json='{"threshold": 10, "limit": 2}',
+    )
+
+    assert result["threshold"] == 10
+    assert result["limit"] == 2
+    assert result["returned_count"] == 2
+    assert [product["id"] for product in result["products"]] == [1, 2]
+
+
+def test_dispatcher_applies_default_limit(db):
+    result = execute_tool_call(
+        db,
+        name="get_low_stock_products",
+        arguments_json='{"threshold": 0}',
+    )
+
+    assert result["limit"] == 10
+    assert result["returned_count"] == 1
+    assert result["products"][0]["stock_quantity"] == 0
+
+
+@pytest.mark.parametrize(("name", "arguments_json"), [
+    ("update_stock", '{"threshold": 10}'),
+    ("get_low_stock_products", '{"threshold":'),
+    ("get_low_stock_products", '{"threshold": 10, "limit": 51}'),
+    ("get_low_stock_products", '{"threshold": 10, "update_stock": true}'),
+    ("get_low_stock_products", '{}'),
+])
+def test_rejected_calls_never_execute_the_tool(db, name, arguments_json):
+    with patch("app.services.operations_dispatcher.get_low_stock_products") as tool:
+        with pytest.raises(ToolCallError):
+            execute_tool_call(db, name=name, arguments_json=arguments_json)
+
+        tool.assert_not_called()
