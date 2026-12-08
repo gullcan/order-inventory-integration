@@ -6,6 +6,13 @@ import type {
     InventoryQuery,
 } from "@/types/inventory";
 
+import type {
+    DashboardOrder,
+    DashboardOrderItem,
+    OrdersPage,
+    OrdersQuery,
+} from "@/types/orders";
+
 function isDashboardSummary(
   value: unknown
 ): value is DashboardSummary {
@@ -113,4 +120,56 @@ export async function getInventoryPage(
     }
 
     return { items: result.items, has_next: result.has_next };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isOrderItem(value: unknown): value is DashboardOrderItem {
+    return (
+        isRecord(value) &&
+        Number.isSafeInteger(value.line_number) &&
+        Number.isSafeInteger(value.product_id) &&
+        typeof value.product_name === "string" &&
+        typeof value.quantity === "number" &&
+        Number.isSafeInteger(value.quantity) &&
+        value.quantity > 0
+    );
+}
+
+function isDashboardOrder(value: unknown): value is DashboardOrder {
+    return (
+        isRecord(value) &&
+        Number.isSafeInteger(value.order_id) &&
+        Number.isSafeInteger(value.external_order_id) &&
+        typeof value.source === "string" &&
+        typeof value.status === "string" &&
+        (value.total === null || typeof value.total === "string") &&
+        (value.currency === null || typeof value.currency === "string") &&
+        typeof value.created_at === "string" &&
+        Number.isFinite(Date.parse(value.created_at)) &&
+        Array.isArray(value.items) &&
+        value.items.every(isOrderItem)
+    );
+}
+
+export async function getOrdersPage(query: OrdersQuery): Promise<OrdersPage> {
+    const params = new URLSearchParams({ page: String(query.page) });
+
+    if (query.source) params.set("source", query.source);
+    if (query.status) params.set("status", query.status);
+
+    const data = await fetchDashboardJson(`/dashboard/orders?${params}`);
+
+    if (
+        !isRecord(data) ||
+        !Array.isArray(data.items) ||
+        !data.items.every(isDashboardOrder) ||
+        typeof data.has_next !== "boolean"
+    ) {
+        throw new Error("Invalid orders response");
+    }
+
+    return { items: data.items, has_next: data.has_next };
 }

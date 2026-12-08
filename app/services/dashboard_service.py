@@ -1,8 +1,15 @@
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models import Order, Product, WebhookEvent
-from app.schemas import DashboardSummary, InventoryPage, InventoryProduct
+from app.models import Order, OrderItem, Product, WebhookEvent
+from app.schemas import (
+    DashboardOrder,
+    DashboardOrderItem,
+    DashboardSummary,
+    InventoryPage,
+    InventoryProduct,
+    OrdersPage,
+)
 
 
 def get_dashboard_summary(
@@ -90,3 +97,63 @@ def get_inventory_page(
         ],
         has_next=len(products) > page_size,
     )
+
+
+def get_orders_page(
+    db: Session,
+    *,
+    source: str | None,
+    status: str,
+    page: int,
+    page_size: int,
+) -> OrdersPage:
+    statement = select(Order)
+
+    if source is not None:
+        statement = statement.where(Order.source == source)
+
+    normalized_status = status.strip().lower()
+    if normalized_status:
+        statement = statement.where(
+            func.lower(Order.status) == normalized_status
+        )
+
+    statement = (
+        statement
+        .order_by(Order.created_at.desc(), Order.order_id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size + 1)
+    )
+    rows = db.scalars(statement).all()
+    orders = [
+        DashboardOrder.model_validate(row)
+        for row in rows[:page_size]
+    ]
+
+    if orders:
+        orders_by_id = {order.order_id: order for order in orders}
+
+        item_statement = (
+            select(
+                OrderItem.order_id,
+                OrderItem.line_number,
+                OrderItem.product_id,
+                Product.name.label("product_name"),
+                OrderItem.quantity,
+            )
+            .join(Product, Product.id == OrderItem.product_id)
+            .where(OrderItem.order_id.in_(list(orders_by_id)))
+            .order_by(OrderItem.order_id, OrderItem.line_number)
+        )
+
+        for row in db.execute(item_statement):
+            orders_by_id[row.order_id].items.append(
+                DashboardOrderItem(
+                    line_number=row.line_number,
+                    product_id=row.product_id,
+                    product_name=row.product_name,
+                    quantity=row.quantity,
+                )
+            )
+
+    return OrdersPage(items=orders, has_next=len(rows) > page_size)

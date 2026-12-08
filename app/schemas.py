@@ -1,5 +1,9 @@
 from pydantic import BaseModel, ConfigDict, Field
 
+from datetime import datetime
+from decimal import Decimal
+
+
 class OrderCreate(BaseModel):
     order_id: int = Field(gt=0)
     product_id: int = Field(gt=0)
@@ -28,4 +32,29 @@ class InventoryProduct(BaseModel):
 
 class InventoryPage(BaseModel):
     items: list[InventoryProduct]
+    has_next: bool
+
+
+class DashboardOrderItem(BaseModel):
+    line_number: int
+    product_id: int
+    product_name: str
+    quantity: int = Field(gt=0)
+
+
+class DashboardOrder(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    order_id: int
+    external_order_id: int
+    source: str
+    status: str
+    total: Decimal | None
+    currency: str | None
+    created_at: datetime
+    items: list[DashboardOrderItem] = Field(default_factory=list)
+
+
+class OrdersPage(BaseModel):
+    items: list[DashboardOrder]
     has_next: bool

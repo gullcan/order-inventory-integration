@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const navigation = [
     { label: "Overview", href: "/" },
     { label: "Inventory", href: "/inventory" },
+    { label: "Orders", href: "/orders" },
 ];
 
 export default function Sidebar() {
