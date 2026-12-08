@@ -1,5 +1,6 @@
 import StatCard from "@/components/dashboard/StatCard";
 import { getDashboardSummary } from "@/lib/api";
+import Link from "next/link";
 
 export default async function Home() {
 
@@ -68,6 +69,13 @@ const stats = [
                 ))}
             </section>
             <section className="mt-8 rounded-xl border border-slate-200 bg-white p-6">
+
+                <Link
+                    href="/integrations?status=failed"
+                    className="mt-4 inline-block text-sm font-medium text-indigo-700 underline"
+                >
+                    View failed webhook events
+                </Link>
 
                 <h2 className="text-lg font-semibold">
                     Integration Infrastructure

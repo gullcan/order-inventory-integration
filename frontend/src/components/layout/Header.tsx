@@ -6,7 +6,7 @@ const pageTitles: Record<string, string> = {
   "/": "Overview",
   "/inventory": "Inventory",
   "/orders": "Orders",
-  "/integrations": "Integrations",
+  "/integrations": "Webhook Events",
 };
 
 export default function Header() {

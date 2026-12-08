@@ -13,6 +13,12 @@ import type {
     OrdersQuery,
 } from "@/types/orders";
 
+import type {
+    DashboardWebhookEvent,
+    WebhookEventsPage,
+    WebhookStatus,
+} from "@/types/webhook-events";
+
 function isDashboardSummary(
   value: unknown
 ): value is DashboardSummary {
@@ -169,6 +175,54 @@ export async function getOrdersPage(query: OrdersQuery): Promise<OrdersPage> {
         typeof data.has_next !== "boolean"
     ) {
         throw new Error("Invalid orders response");
+    }
+
+    return { items: data.items, has_next: data.has_next };
+}
+
+export function isWebhookStatus(value: unknown): value is WebhookStatus {
+    return value === "pending" || value === "processed" || value === "failed";
+}
+
+function isTimestamp(value: unknown): value is string {
+    return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isWebhookEvent(value: unknown): value is DashboardWebhookEvent {
+    return (
+        isRecord(value) &&
+        typeof value.id === "string" &&
+        /^\d+$/.test(value.id) &&
+        typeof value.resource_id === "string" &&
+        /^\d+$/.test(value.resource_id) &&
+        typeof value.topic === "string" &&
+        isWebhookStatus(value.status) &&
+        typeof value.attempt_count === "number" &&
+        Number.isSafeInteger(value.attempt_count) &&
+        value.attempt_count >= 0 &&
+        (value.last_error === null || typeof value.last_error === "string") &&
+        isTimestamp(value.received_at) &&
+        (value.processed_at === null || isTimestamp(value.processed_at)) &&
+        (value.next_attempt_at === null || isTimestamp(value.next_attempt_at))
+    );
+}
+
+export async function getWebhookEventsPage(
+    status: WebhookStatus | undefined,
+    page: number,
+): Promise<WebhookEventsPage> {
+    const params = new URLSearchParams({ page: String(page) });
+    if (status) params.set("status", status);
+
+    const data = await fetchDashboardJson(`/dashboard/webhook-events?${params}`);
+
+    if (
+        !isRecord(data) ||
+        !Array.isArray(data.items) ||
+        !data.items.every(isWebhookEvent) ||
+        typeof data.has_next !== "boolean"
+    ) {
+        throw new Error("Invalid webhook events response");
     }
 
     return { items: data.items, has_next: data.has_next };

@@ -7,6 +7,7 @@ const navigation = [
     { label: "Overview", href: "/" },
     { label: "Inventory", href: "/inventory" },
     { label: "Orders", href: "/orders" },
+    { label: "Webhook Events", href: "/integrations" },
 ];
 
 export default function Sidebar() {

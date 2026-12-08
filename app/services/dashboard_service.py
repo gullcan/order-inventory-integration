@@ -9,6 +9,9 @@ from app.schemas import (
     InventoryPage,
     InventoryProduct,
     OrdersPage,
+    DashboardWebhookEvent,
+    WebhookEventsPage,
+    WebhookStatus,
 )
 
 
@@ -157,3 +160,52 @@ def get_orders_page(
             )
 
     return OrdersPage(items=orders, has_next=len(rows) > page_size)
+
+def get_webhook_events_page(
+    db: Session,
+    *,
+    status: WebhookStatus | None,
+    page: int,
+    page_size: int,
+) -> WebhookEventsPage:
+    statement = select(
+        WebhookEvent.id,
+        WebhookEvent.topic,
+        WebhookEvent.resource_id,
+        WebhookEvent.status,
+        WebhookEvent.attempt_count,
+        WebhookEvent.last_error,
+        WebhookEvent.received_at,
+        WebhookEvent.processed_at,
+        WebhookEvent.next_attempt_at,
+    )
+
+    if status is not None:
+        statement = statement.where(WebhookEvent.status == status)
+
+    statement = (
+        statement
+        .order_by(WebhookEvent.received_at.desc(), WebhookEvent.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size + 1)
+    )
+    rows = db.execute(statement).all()
+
+    items = [
+        DashboardWebhookEvent(
+            id=str(row.id),
+            topic=row.topic,
+            resource_id=str(row.resource_id),
+            status=row.status,
+            attempt_count=row.attempt_count,
+            last_error=row.last_error,
+            received_at=row.received_at,
+            processed_at=row.processed_at,
+            next_attempt_at=(
+                row.next_attempt_at if row.status == "pending" else None
+            ),
+        )
+        for row in rows[:page_size]
+    ]
+
+    return WebhookEventsPage(items=items, has_next=len(rows) > page_size)

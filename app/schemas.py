@@ -3,6 +3,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from datetime import datetime
 from decimal import Decimal
 
+from typing import Literal
+
 
 class OrderCreate(BaseModel):
     order_id: int = Field(gt=0)
@@ -57,4 +59,23 @@ class DashboardOrder(BaseModel):
 
 class OrdersPage(BaseModel):
     items: list[DashboardOrder]
+    has_next: bool
+
+WebhookStatus = Literal["pending", "processed", "failed"]
+
+
+class DashboardWebhookEvent(BaseModel):
+    id: str
+    topic: str
+    resource_id: str
+    status: WebhookStatus
+    attempt_count: int = Field(ge=0)
+    last_error: str | None
+    received_at: datetime
+    processed_at: datetime | None
+    next_attempt_at: datetime | None
+
+
+class WebhookEventsPage(BaseModel):
+    items: list[DashboardWebhookEvent]
     has_next: bool
