@@ -120,3 +120,41 @@ def test_rejected_calls_never_execute_the_tool(db, name, arguments_json):
             execute_tool_call(db, name=name, arguments_json=arguments_json)
 
         tool.assert_not_called()
+
+def test_failed_event_tool_uses_the_failed_filter_and_requested_limit(db):
+    from app.schemas import WebhookEventsPage
+
+    with patch(
+        "app.services.operations_tools.get_webhook_events_page",
+        return_value=WebhookEventsPage(items=[], has_next=False),
+    ) as query:
+        result = execute_tool_call(
+            db,
+            name="get_failed_webhook_events",
+            arguments_json='{"limit": 1}',
+        )
+
+    query.assert_called_once_with(db, status="failed", page=1, page_size=1)
+    assert result == {
+        "limit": 1,
+        "returned_count": 0,
+        "has_more": False,
+        "events": [],
+    }
+
+
+@pytest.mark.parametrize("arguments_json", [
+    '{"limit": 0}',
+    '{"limit": 21}',
+    '{"limit": 1, "status": "processed"}',
+])
+def test_invalid_failed_event_calls_do_not_execute(db, arguments_json):
+    with patch("app.services.operations_dispatcher.get_failed_webhook_events") as tool:
+        with pytest.raises(ToolCallError):
+            execute_tool_call(
+                db,
+                name="get_failed_webhook_events",
+                arguments_json=arguments_json,
+            )
+
+    tool.assert_not_called()
