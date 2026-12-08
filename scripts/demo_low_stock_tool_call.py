@@ -14,6 +14,7 @@ from app.services.operations_dispatcher import (
     get_low_stock_tool_definition,
     get_failed_webhook_tool_definition
 )
+from app.services.operations_evidence import get_webhook_references
 
 MODEL = "openai/gpt-oss-20b"
 SYSTEM_PROMPT = (
@@ -147,6 +148,11 @@ def main(question: str) -> None:
     answer = generate_final_answer(api_key, messages, calls[0], result, message.get("content"))
     print("FINAL ANSWER")
     print(answer)
+    for reference in get_webhook_references(function["name"], result):
+        print(
+            f"Kaynak: Webhook #{reference.event_id} · {reference.topic} · "
+            f"Kaynak kimliği: {reference.resource_id}"
+        )
 
 
 if __name__ == "__main__":
