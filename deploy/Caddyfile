@@ -1,0 +1,15 @@
+{$DASHBOARD_DOMAIN} {
+    @woo {
+        method POST
+        path /webhooks/woocommerce
+    }
+    handle @woo {
+        reverse_proxy api:8000
+    }
+    handle {
+        basic_auth {
+            {$DASHBOARD_USER} {$DASHBOARD_PASSWORD_HASH}
+        }
+        reverse_proxy frontend:3000
+    }
+}

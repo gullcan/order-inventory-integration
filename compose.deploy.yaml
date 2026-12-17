@@ -1,0 +1,84 @@
+name: nova-operations
+x-backend: &backend
+  build: .
+  environment: &database
+    POSTGRES_USER: ${POSTGRES_USER:?required}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    POSTGRES_DB: ${POSTGRES_DB:?required}
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    volumes:
+      - inventory:/var/lib/postgresql/data
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  migrate:
+    <<: *backend
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      db: {condition: service_healthy}
+  api:
+    <<: *backend
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *database
+      WC_WEBHOOK_SECRET: ${WC_WEBHOOK_SECRET:?required}
+      WC_ALLOW_UNSIGNED_PING: "false"
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      SYNC_OPERATOR_TOKEN: ${SYNC_OPERATOR_TOKEN:-}
+      WC_BASE_URL: ${WC_BASE_URL:?required}
+      WC_CONSUMER_KEY: ${WC_CONSUMER_KEY:?required}
+      WC_CONSUMER_SECRET: ${WC_CONSUMER_SECRET:?required}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://localhost:8000/ready', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  worker:
+    <<: *backend
+    command: ["python", "-m", "scripts.run_worker"]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      <<: *database
+      WC_BASE_URL: ${WC_BASE_URL:?required}
+      WC_CONSUMER_KEY: ${WC_CONSUMER_KEY:?required}
+      WC_CONSUMER_SECRET: ${WC_CONSUMER_SECRET:?required}
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: http://api:8000
+      SYNC_OPERATOR_TOKEN: ${SYNC_OPERATOR_TOKEN:-}
+    depends_on:
+      api: {condition: service_healthy}
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [frontend]
+    ports: ["80:80", "443:443"]
+    environment:
+      DASHBOARD_DOMAIN: ${DASHBOARD_DOMAIN:?required}
+      DASHBOARD_USER: ${DASHBOARD_USER:?required}
+      DASHBOARD_PASSWORD_HASH: ${DASHBOARD_PASSWORD_HASH:?required}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+volumes:
+  inventory:
+  certificates:

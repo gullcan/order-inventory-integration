@@ -79,3 +79,18 @@ class DashboardWebhookEvent(BaseModel):
 class WebhookEventsPage(BaseModel):
     items: list[DashboardWebhookEvent]
     has_next: bool
+
+
+class SyncRunSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    trigger: Literal["manual", "webhook"]
+    webhook_event_id: int | None
+    status: Literal["started", "succeeded", "failed"]
+    started_at: datetime
+    finished_at: datetime | None
+    products_synchronized: int | None
+    orders_synchronized: int | None
+    order_items_synchronized: int | None
+    error_type: str | None

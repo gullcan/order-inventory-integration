@@ -161,6 +161,10 @@ export default async function Orders({
                                     <td className="px-4 py-3">{order.status}</td>
                                     <td className="whitespace-nowrap px-4 py-3">
                                         {displayTotal(order)}
+                                        {order.total !== null && order.currency && (
+                                            <Link prefetch={false} href={`/orders/valuation?order=${order.order_id}`}
+                                                className="ml-2 text-indigo-700 underline">EUR estimate</Link>
+                                        )}
                                     </td>
                                     <td className="whitespace-nowrap px-4 py-3">
                                         <time dateTime={order.created_at}>

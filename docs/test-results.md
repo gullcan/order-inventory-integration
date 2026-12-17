@@ -268,3 +268,53 @@ Core capabilities have been validated in a local development environment, includ
 The system is ready for the next development phase involving frontend engineering and operational monitoring.
 
 Production deployment remains subject to additional security, reliability, performance, and automated testing requirements.
+### Synchronization history verification (2026-12-08)
+
+The isolated suite in `tests/test_sync_runs.py` passed all three tests. It exercised
+successful manual runs with zero counts, rollback and exception propagation for a
+webhook-triggered failure, and ordering and limiting the dashboard to 20 runs.
+Tests used SQLite, a simulated advisory lock and controlled WooCommerce behavior.
+Next.js route type generation, TypeScript and ESLint passed. The FastAPI OpenAPI
+schema included all existing dashboard routes and the new sync history endpoint.
+Offline Alembic SQL generation for revision 0005 succeeded. Live PostgreSQL migration,
+WooCommerce synchronization and the HTTP smoke checks were not verified in this run
+because the execution environment denied access to local sockets and Docker.
+
+Local verification on 2026-12-08 confirmed a successful manual WooCommerce sync
+and a matching response from the sync history API. Run 1 started at
+17:50:20.453658 UTC and finished at 17:50:25.255746 UTC. Both the CLI and the
+persisted record reported 3 products, 1 order and 2 order items processed.
+The recorded trigger was manual, with no webhook event ID or error type.
+Live webhook-triggered history and live failure persistence remain unverified.
+
+### Low-stock answer evaluation (2026-12-09)
+
+Ran the controlled evaluation against Groq (openai/gpt-oss-20b). All three term
+checks passed. With the question and prompt held constant, the model reported
+Brown Bag at 30 and then at 17 as the supplied tool quantity changed. For the
+empty result it mentioned threshold 100 and reported no matching product.
+Term matching alone does not verify negation, scope or the inclusive boundary.
+A separate end-to-end run using local PostgreSQL returned Brown Bag (BAG-001)
+at 30 and the final answer reported the same SKU and quantity. The isolated
+test suite passed 19 tests.
+
+### Operations assistant API and dashboard (2026-12-09)
+
+The local backend suite passed 34 tests, including eight assistant API cases.
+An integration test uses a synthetic failed event, SQLite and a stub provider to
+exercise HTTP input, tool dispatch, SQL lookup, model-call correlation and public
+response serialization. Invalid requests are rejected before the assistant runs.
+TypeScript, Next.js route generation and ESLint passed. The local dashboard
+returned HTTP 200 and contained the assistant question form. A live answer with
+actual operational records sent to Groq was not verified for this endpoint.
+The assistant endpoint currently targets local development; user authorization
+and per-user request limits remain deployment prerequisites.
+
+### Release checks on 2026-12-09
+
+- 48 backend tests passed with RUN_POSTGRES_TESTS=1. The PostgreSQL workflow tests applied the complete Alembic chain in disposable schemas. Competing orders could not oversell stock or decrement it twice for the same external order ID.
+- A separate worker process was killed after claiming an event. A second session skipped the locked row, and after the disconnect the event was reclaimed and completed. The upstream sync was replaced with a deterministic test function. Additional cases covered duplicate deliveries, a transient upstream exception, scheduled retry and eventual success.
+- The actual local API returned ready and passed all five order smoke checks and all five webhook event smoke checks.
+- ESLint and the Next.js production build passed. One production-server frontend test verified the assistant form, an empty search and both available and unavailable order valuations against a fixture API.
+- Manual sync credential checks, the assistant HTTP budget, database-unavailable readiness and historical rate validation passed using controlled dependencies. A live public reference-rate request timed out. No current store records were sent to Groq as part of these checks.
+- Production Compose configuration validation passed. Docker Engine access was denied in this session. Image build, container startup, TLS issuance, backup restoration, external alerts and hosted CI execution are pending. Earlier entries describe the state when those tests were run.

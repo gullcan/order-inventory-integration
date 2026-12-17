@@ -1,7 +1,7 @@
 import json
 import re
 
-from scripts.demo_low_stock_tool_call import MODEL, SYSTEM_PROMPT, generate_final_answer, get_api_key
+from app.services.operations_assistant import MODEL, SYSTEM_PROMPT, generate_final_answer, get_api_key
 
 
 QUESTION = "Stoğu 100 veya daha az olan en fazla 1 ürünü göster."

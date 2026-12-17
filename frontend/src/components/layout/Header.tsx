@@ -6,7 +6,10 @@ const pageTitles: Record<string, string> = {
   "/": "Overview",
   "/inventory": "Inventory",
   "/orders": "Orders",
+  "/orders/valuation": "Order valuation",
   "/integrations": "Webhook Events",
+  "/assistant": "AI Operations Assistant",
+  "/synchronization": "Synchronization",
 };
 
 export default function Header() {
@@ -26,7 +29,7 @@ export default function Header() {
       </div>
 
       <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-        Development
+        {process.env.NODE_ENV === "production" ? "Operations" : "Development"}
       </span>
 
     </header>

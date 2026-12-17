@@ -2,6 +2,9 @@
 _pycache__/
 *.pyc
 .env
+.env.*
+!.env.example
+backups/
 .pytest_cache/
 .vscode/
 *.dump

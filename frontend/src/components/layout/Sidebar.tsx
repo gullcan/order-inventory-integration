@@ -8,6 +8,8 @@ const navigation = [
     { label: "Inventory", href: "/inventory" },
     { label: "Orders", href: "/orders" },
     { label: "Webhook Events", href: "/integrations" },
+    { label: "AI Assistant", href: "/assistant" },
+    { label: "Synchronization", href: "/synchronization" },
 ];
 
 export default function Sidebar() {
@@ -70,10 +72,6 @@ export default function Sidebar() {
 
           <p className="px-4 py-3 text-sm text-slate-500">
             Shipping
-          </p>
-
-          <p className="px-4 py-3 text-sm text-slate-500">
-            AI Assistant
           </p>
 
         </div>

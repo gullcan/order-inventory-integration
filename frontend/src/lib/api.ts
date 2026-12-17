@@ -19,6 +19,7 @@ import type {
     WebhookStatus,
 } from "@/types/webhook-events";
 
+
 function isDashboardSummary(
   value: unknown
 ): value is DashboardSummary {
@@ -226,4 +227,44 @@ export async function getWebhookEventsPage(
     }
 
     return { items: data.items, has_next: data.has_next };
+}
+
+
+type SyncRun = {
+    id: number;
+    trigger: "manual" | "webhook";
+    webhook_event_id: number | null;
+    status: "started" | "succeeded" | "failed";
+    started_at: string;
+    finished_at: string | null;
+    products_synchronized: number | null;
+    orders_synchronized: number | null;
+    order_items_synchronized: number | null;
+    error_type: string | null;
+};
+
+function isNullableCount(value: unknown): boolean {
+    return value === null || (typeof value === "number" && Number.isSafeInteger(value) && value >= 0);
+}
+
+function isSyncRun(value: unknown): value is SyncRun {
+    return isRecord(value) &&
+        Number.isSafeInteger(value.id) &&
+        (value.trigger === "manual" || value.trigger === "webhook") &&
+        (value.webhook_event_id === null || Number.isSafeInteger(value.webhook_event_id)) &&
+        (value.status === "started" || value.status === "succeeded" || value.status === "failed") &&
+        isTimestamp(value.started_at) &&
+        (value.finished_at === null || isTimestamp(value.finished_at)) &&
+        isNullableCount(value.products_synchronized) &&
+        isNullableCount(value.orders_synchronized) &&
+        isNullableCount(value.order_items_synchronized) &&
+        (value.error_type === null || typeof value.error_type === "string");
+}
+
+export async function getSyncRuns(): Promise<SyncRun[]> {
+    const data = await fetchDashboardJson("/dashboard/sync-runs");
+    if (!Array.isArray(data) || !data.every(isSyncRun)) {
+        throw new Error("Invalid synchronization history response");
+    }
+    return data;
 }

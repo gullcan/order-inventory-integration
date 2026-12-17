@@ -9,6 +9,7 @@ from sqlalchemy import (
     DateTime,
     Numeric,
     Identity,
+    Index,
     CheckConstraint,
     UniqueConstraint,
     func
@@ -62,6 +63,17 @@ class Product(Base):
             name="uq_products_source_external"
         ),
     )
+
+
+class StockObservation(Base):
+    __tablename__ = "stock_history"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    product_id: Mapped[int] = mapped_column(BigInteger)
+    previous_quantity: Mapped[int | None] = mapped_column(Integer)
+    quantity: Mapped[int] = mapped_column(Integer)
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.clock_timestamp())
+    __table_args__ = (Index("ix_stock_history_product_id_id", "product_id", "id"),)
 
 
 class Order(Base):
@@ -218,5 +230,35 @@ class WebhookEvent(Base):
         CheckConstraint(
             "status IN ('pending', 'processed', 'failed')",
             name="check_webhook_status"
+        ),
+    )
+
+class SyncRun(Base):
+    __tablename__ = "sync_runs"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    trigger: Mapped[str] = mapped_column(String(20))
+    webhook_event_id: Mapped[int | None] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(20))
+
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    products_synchronized: Mapped[int | None] = mapped_column(Integer)
+    orders_synchronized: Mapped[int | None] = mapped_column(Integer)
+    order_items_synchronized: Mapped[int | None] = mapped_column(Integer)
+    error_type: Mapped[str | None] = mapped_column(String(255))
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('started', 'succeeded', 'failed')",
+            name="ck_sync_runs_status",
+        ),
+        CheckConstraint(
+            "(trigger = 'manual' AND webhook_event_id IS NULL) OR "
+            "(trigger = 'webhook' AND webhook_event_id IS NOT NULL)",
+            name="ck_sync_runs_trigger",
         ),
     )

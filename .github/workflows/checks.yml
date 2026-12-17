@@ -1,0 +1,82 @@
+name: Application checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: inventory
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: inventory_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: inventory_test
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      RUN_POSTGRES_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m alembic upgrade head
+      - run: python -m pytest -q tests
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          node --test tests/dashboard.test.mjs
+  release-rehearsal:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 20
+    env:
+      POSTGRES_USER: inventory
+      POSTGRES_PASSWORD: fixture-only
+      POSTGRES_DB: inventory_rehearsal
+      WC_BASE_URL: https://example.invalid
+      WC_CONSUMER_KEY: fixture-only
+      WC_CONSUMER_SECRET: fixture-only
+      WC_WEBHOOK_SECRET: fixture-only
+      DASHBOARD_DOMAIN: localhost
+      DASHBOARD_USER: operator
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, check HTTPS ingress and rehearse restoration
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DASHBOARD_PASSWORD_HASH="$(docker run --rm caddy:2-alpine caddy hash-password --plaintext fixture-only)"
+          compose=(docker compose -f compose.deploy.yaml)
+          "${compose[@]}" up -d --build
+          for attempt in {1..45}; do
+            if "${compose[@]}" cp edge:/data/caddy/pki/authorities/local/root.crt "$RUNNER_TEMP/root.crt" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          curl_opts=(--silent --show-error --cacert "$RUNNER_TEMP/root.crt")
+          test "$(curl "${curl_opts[@]}" --output /dev/null --write-out '%{http_code}' https://localhost/)" = 401
+          curl "${curl_opts[@]}" --retry 6 --retry-all-errors --fail -u operator:fixture-only https://localhost/ > "$RUNNER_TEMP/dashboard.html"
+          grep -q 'Operations Overview' "$RUNNER_TEMP/dashboard.html"
+          test "$(curl "${curl_opts[@]}" --output /dev/null --write-out '%{http_code}' -X POST https://localhost/webhooks/woocommerce)" = 401
+          "${compose[@]}" exec -T db psql -v ON_ERROR_STOP=1 -U inventory -d inventory_rehearsal -c "INSERT INTO products (name, stock_quantity) VALUES ('Recovery fixture', 7)"
+          "${compose[@]}" exec -T db pg_dump -U inventory -d inventory_rehearsal -Fc > "$RUNNER_TEMP/rehearsal.dump"
+          "${compose[@]}" exec -T db createdb -U inventory restored
+          "${compose[@]}" exec -T db pg_restore --exit-on-error --single-transaction --no-owner -U inventory -d restored < "$RUNNER_TEMP/rehearsal.dump"
+          test "$("${compose[@]}" exec -T db psql -At -U inventory -d restored -c "SELECT stock_quantity FROM products WHERE name='Recovery fixture'")" = 7
+          test "$("${compose[@]}" exec -T db psql -At -U inventory -d restored -c 'SELECT version_num FROM alembic_version')" = "$("${compose[@]}" exec -T db psql -At -U inventory -d inventory_rehearsal -c 'SELECT version_num FROM alembic_version')"

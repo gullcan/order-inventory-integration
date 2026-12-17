@@ -1,9 +1,12 @@
+import logging
+from datetime import datetime, timezone
+
 from sqlalchemy import delete, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import Product, Order, OrderItem
+from app.models import Product, Order, OrderItem, SyncRun
 
 from app.integrations.woocommerce_client import (
     WooCommerceClient
@@ -17,7 +20,13 @@ from app.integrations.woocommerce_mapper import (
 )
 
 
+logger = logging.getLogger(__name__)
+
 class SyncError(RuntimeError):
+    pass
+
+
+class SyncBusy(SyncError):
     pass
 
 
@@ -115,75 +124,106 @@ def sync_order_items(
     )
 
 
-def synchronize_woocommerce():
+def _synchronize_in_transaction(db: Session) -> dict:
+    # Prevent overlapping synchronization jobs.
+    lock_acquired = db.scalar(
+        text(
+            "SELECT pg_try_advisory_xact_lock(24001, 1)"
+        )
+    )
 
-    with SessionLocal.begin() as db:
-
-        # Prevent overlapping synchronization jobs.
-        lock_acquired = db.scalar(
-            text(
-                "SELECT pg_try_advisory_xact_lock(24001, 1)"
-            )
+    if not lock_acquired:
+        raise SyncBusy(
+            "Another synchronization is running"
         )
 
-        if not lock_acquired:
-            raise SyncError(
-                "Another synchronization is running"
-            )
+    with WooCommerceClient() as client:
 
-        with WooCommerceClient() as client:
+        raw_products = client.get_products()
+        raw_orders = client.get_orders()
 
-            raw_products = client.get_products()
-            raw_orders = client.get_orders()
+    # Validate external data before persistence.
+    products = [
+        WooProduct.model_validate(product)
+        for product in raw_products
+    ]
 
-        # Validate external data before persistence.
-        products = [
-            WooProduct.model_validate(product)
-            for product in raw_products
-        ]
+    orders = [
+        WooOrder.model_validate(order)
+        for order in raw_orders
+    ]
 
-        orders = [
-            WooOrder.model_validate(order)
-            for order in raw_orders
-        ]
+    product_mapping = {}
 
-        product_mapping = {}
+    # Synchronize products first.
+    for product in products:
 
-        # Synchronize products first.
-        for product in products:
+        internal_id = upsert_product(
+            db,
+            product
+        )
 
-            internal_id = upsert_product(
-                db,
-                product
-            )
+        product_mapping[product.id] = internal_id
 
-            product_mapping[product.id] = internal_id
+    # Synchronize orders and their line items.
+    order_items_count = 0
 
-        # Synchronize orders and their line items.
-        order_items_count = 0
+    for order in orders:
 
-        for order in orders:
+        internal_order_id = upsert_order(
+            db,
+            order
+        )
 
-            internal_order_id = upsert_order(
-                db,
-                order
-            )
+        sync_order_items(
+            db,
+            internal_order_id,
+            order,
+            product_mapping
+        )
 
-            sync_order_items(
-                db,
-                internal_order_id,
-                order,
-                product_mapping
-            )
+        order_items_count += len(order.line_items)
 
-            order_items_count += len(order.line_items)
-
-        result = {
-            "status": "success",
-            "products_synchronized": len(products),
-            "orders_synchronized": len(orders),
-            "order_items_synchronized":
-                order_items_count
-        }
-
+    result = {
+        "status": "success",
+        "products_synchronized": len(products),
+        "orders_synchronized": len(orders),
+        "order_items_synchronized":
+            order_items_count
+    }
     return result
+
+
+
+def synchronize_woocommerce(*, webhook_event_id: int | None = None) -> dict:
+    with SessionLocal.begin() as db:
+        run = SyncRun(
+            trigger="manual" if webhook_event_id is None else "webhook",
+            webhook_event_id=webhook_event_id,
+            status="started",
+        )
+        db.add(run)
+        db.flush()
+        run_id = run.id
+
+    try:
+        with SessionLocal.begin() as db:
+            run = db.get_one(SyncRun, run_id)
+            result = _synchronize_in_transaction(db)
+            run.status = "succeeded"
+            run.finished_at = datetime.now(timezone.utc)
+            run.products_synchronized = result["products_synchronized"]
+            run.orders_synchronized = result["orders_synchronized"]
+            run.order_items_synchronized = result["order_items_synchronized"]
+        return result
+    except Exception as exc:
+        try:
+            with SessionLocal.begin() as db:
+                run = db.get(SyncRun, run_id)
+                if run is not None and run.status == "started":
+                    run.status = "failed"
+                    run.finished_at = datetime.now(timezone.utc)
+                    run.error_type = type(exc).__name__
+        except Exception:
+            logger.exception("Could not record failure for sync run %s", run_id)
+        raise

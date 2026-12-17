@@ -52,7 +52,7 @@ def process_next_event() -> bool:
 
         try:
 
-            synchronize_woocommerce()
+            synchronize_woocommerce(webhook_event_id=event_id)
 
         except (
             WooCommerceAPIError,
